@@ -37,7 +37,17 @@ class StationOnRoute:
 
 
 def candidate_stations(points, buffer_miles: float) -> list[FuelStation]:
-    """Step 1: one database query for stations inside the route's box."""
+    """Step 1: get the stations inside the box around the route.
+
+    This is a rough first filter, done with one database query.
+
+    Args:
+        points: route points, as (lat, lng).
+        buffer_miles: how much wider than the route the box is, on every side.
+
+    Returns:
+        FuelStation rows. Some can still be too far from the road.
+    """
     min_lat, max_lat, min_lng, max_lng = bounding_box(points, buffer_miles)
     return list(
         FuelStation.objects.filter(
@@ -49,12 +59,21 @@ def candidate_stations(points, buffer_miles: float) -> list[FuelStation]:
 def stations_near_route(
     points, candidates, buffer_miles: float, spacing_miles: float = 1.0
 ) -> list[StationOnRoute]:
-    """Steps 2 and 3. Pure function: give it points and stations, get back
-    the stations within `buffer_miles` of the road, sorted by mile marker.
+    """Steps 2 and 3: keep only the stations that are close to the road.
 
-    `candidates` can be any objects with opis_id, name, address, city,
-    state, price, lat and lng (model instances in the app, simple
-    objects in tests).
+    A pure function: it uses no database, so it is easy to test.
+
+    Args:
+        points: route points in driving order, as (lat, lng).
+        candidates: stations to check. Any objects with opis_id, name, address,
+            city, state, price, lat and lng (model rows in the app, simple
+            objects in tests).
+        buffer_miles: the farthest a station may be from the road.
+        spacing_miles: about how far apart the checked route points are.
+
+    Returns:
+        StationOnRoute objects sorted by mile marker. Each has its mile_marker
+        and its offset_miles (distance from the road). Empty if none are close.
     """
     if not candidates or not points:
         return []

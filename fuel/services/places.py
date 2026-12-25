@@ -20,7 +20,13 @@ _ABBREVIATIONS = [
 
 
 def lookup_key(name: str) -> str:
-    """Normalise a city name so different spellings compare equal.
+    """Simplify a city name, so different spellings compare as equal.
+
+    Args:
+        name: a city name, such as "St. Louis".
+
+    Returns:
+        Lower-case letters and digits only, with short forms written out.
 
     >>> lookup_key("St. Louis") == lookup_key("Saint Louis")
     True
@@ -32,13 +38,18 @@ def lookup_key(name: str) -> str:
 
 
 def census_name_variants(census_name: str) -> set[str]:
-    """All the names a Census place might appear under in the price list.
+    """List the names a Census place might have in the price list.
 
     "Indianapolis city (balance)"  -> {"indianapolis"}
     "Oklahoma City city"           -> {"oklahoma city", "oklahoma"}
     "Macon-Bibb County"            -> {"macon-bibb county", "macon"}
 
-    Results are lower-case; pass each through lookup_key() before matching.
+    Args:
+        census_name: the full name from the Census file.
+
+    Returns:
+        A set of lower-case names. Pass each one through lookup_key() before
+        matching.
     """
     name = re.sub(r"\(.*?\)", "", census_name).strip()
     name = _CENSUS_SUFFIX.sub("", name.lower()).strip()

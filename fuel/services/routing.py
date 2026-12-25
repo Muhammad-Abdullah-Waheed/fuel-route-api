@@ -30,17 +30,33 @@ class Route:
 
 
 def meters_to_miles(meters: float) -> float:
-    """OSRM measures distance in metres. Convert to miles."""
+    """Convert metres to miles, because OSRM measures distance in metres.
+
+    Args:
+        meters: a distance in metres.
+
+    Returns:
+        The same distance in miles. Example: 1609.344 -> 1.0.
+    """
     return meters / METERS_PER_MILE
     
 
 
 def parse_osrm_response(data: dict) -> Route:
-    """Turn OSRM's JSON into a Route.
+    """Turn OSRM's JSON answer into a Route.
 
-    Watch out: GeoJSON stores points as [longitude, latitude] (x, y),
-    the opposite of the usual (lat, lng). We flip them here, once,
-    so the rest of our code always uses (lat, lng).
+    Watch out: GeoJSON stores points as [longitude, latitude] (x, y), the
+    opposite of the usual (lat, lng). We flip them here, once, so the rest of
+    our code always uses (lat, lng).
+
+    Args:
+        data: the JSON from OSRM, already loaded as a dict.
+
+    Returns:
+        A Route with the distance in miles, the points and the map line.
+
+    Raises:
+        RoutingError: if OSRM reported an error or found no route.
     """
     if data.get("code") != "Ok" or not data.get("routes"):
         raise RoutingError(data.get("message") or f"OSRM error: {data.get('code')}")
@@ -63,7 +79,18 @@ class OSRMClient:
         self.session = session or requests.Session()
 
     def get_route(self, start: LatLng, finish: LatLng) -> Route:
-        """One call: start -> finish, full road geometry as GeoJSON."""
+        """Ask OSRM for the driving route, with one HTTP call.
+
+        Args:
+            start: where the trip begins, as (lat, lng).
+            finish: where the trip ends, as (lat, lng).
+
+        Returns:
+            A Route with the full road line.
+
+        Raises:
+            RoutingError: if OSRM can't be reached, or its answer can't be used.
+        """
         coords = f"{start[1]},{start[0]};{finish[1]},{finish[0]}"  # lng,lat!
         url = f"{self.base_url}/route/v1/driving/{coords}"
         params = {"overview": "full", "geometries": "geojson", "steps": "false"}

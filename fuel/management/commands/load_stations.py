@@ -27,11 +27,18 @@ DATA_DIR = Path(settings.BASE_DIR) / "data"
 
 
 def pick_cheapest_per_station(rows: list[dict]) -> list[dict]:
-    """The CSV lists some stations more than once (same OPIS ID, different
-    rack/price). Return one row per OPIS ID: the one with the lowest price.
+    """Keep one row per station: the one with the lowest price.
 
-    Each row is a dict like:
-        {"opis_id": 20, "name": "PILOT #1243", ..., "price": Decimal("3.899")}"""
+    The CSV lists some stations more than once (same OPIS ID, different
+    rack or price).
+
+    Args:
+        rows: price rows, each a dict like
+            {"opis_id": 20, "name": "PILOT #1243", ..., "price": Decimal("3.899")}
+
+    Returns:
+        A list with one row for each OPIS ID.
+    """
 
     best = {}
 
@@ -85,8 +92,17 @@ class Command(BaseCommand):
 
     @staticmethod
     def read_places(path) -> list[Place]:
-        """One Place per (state, name variant). If two Census places share a
-        name in the same state, keep the bigger one (more land area)."""
+        """Read US towns from the Census file.
+
+        A town is saved under every name it might have in the price list. If two
+        places share a name in one state, the one with more land area is kept.
+
+        Args:
+            path: the Census Gazetteer file (tab-separated).
+
+        Returns:
+            Place objects, not saved to the database yet.
+        """
         best: dict[tuple[str, str], tuple[float, Place]] = {}
         with open(path, newline="", encoding="utf-8") as f:
             for raw in csv.DictReader(f, delimiter="\t"):
@@ -110,7 +126,15 @@ class Command(BaseCommand):
 
     @staticmethod
     def read_price_rows(path, us_states: set[str]) -> list[dict]:
-        """Read the CSV into clean dicts. Canadian provinces are dropped."""
+        """Read the price list, keeping only stations in the US.
+
+        Args:
+            path: Spotter's price CSV file.
+            us_states: state codes to keep. Other rows (Canada) are dropped.
+
+        Returns:
+            A list of dicts with opis_id, name, address, city, state and price.
+        """
         rows = []
         with open(path, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):

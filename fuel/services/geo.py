@@ -9,10 +9,18 @@ EARTH_RADIUS_MILES = 3958.8
 
 
 def haversine_miles(lat1, lng1, lat2, lng2):
-    """Straight-line ("as the crow flies") distance over the Earth's curve.
+    """Measure the straight-line distance between two points on the Earth.
 
-    Works on single numbers AND on NumPy arrays, so one call can measure
-    thousands of distances at once (much faster than a Python loop).
+    "Straight line" means as the crow flies, following the Earth's curve. It
+    works on single numbers AND on NumPy arrays, so one call can measure
+    thousands of distances at once.
+
+    Args:
+        lat1, lng1: the first point, in degrees.
+        lat2, lng2: the second point, in degrees.
+
+    Returns:
+        Distance in miles: one number, or an array if arrays were given.
     """
     lat1, lng1, lat2, lng2 = map(np.radians, (lat1, lng1, lat2, lng2))
     dlat = lat2 - lat1
@@ -22,10 +30,14 @@ def haversine_miles(lat1, lng1, lat2, lng2):
 
 
 def cumulative_miles(points: list[tuple[float, float]]) -> list[float]:
-    """The "mile marker" of every point: how far along the road it is.
+    """Give every route point its "mile marker": how far it is from the start.
 
-    Example: three points, 0 -> 5 miles -> 3 more miles
-        returns [0.0, 5.0, 8.0]
+    Args:
+        points: route points in driving order, as (lat, lng).
+
+    Returns:
+        One number per point, in miles. The first is always 0.0.
+        Example: 5 miles to the second point, then 3 more -> [0.0, 5.0, 8.0].
     """
     mile_markers = [0.0]
     for i in range(1, len(points)):
@@ -37,13 +49,19 @@ def cumulative_miles(points: list[tuple[float, float]]) -> list[float]:
 
 
 def resample_route(points, spacing_miles: float = 1.0):
-    """Keep about one point per `spacing_miles` of road.
+    """Keep about one route point per `spacing_miles` of road.
 
-    OSRM returns ~10,000 points for 1,000 miles (one every ~170 m on curves).
-    We don't need that detail to find stations 10 miles away, and fewer
-    points make the station search ~10x cheaper.
+    OSRM returns thousands of points, one every hundred metres or so. We don't
+    need that detail to find stations 10 miles away, and fewer points make the
+    station search much faster.
 
-    Returns (points, mile_markers), with the first and last points always kept.
+    Args:
+        points: all route points in driving order, as (lat, lng).
+        spacing_miles: the smallest gap to leave between kept points.
+
+    Returns:
+        A pair (kept_points, their_mile_markers). The first and last points
+        are always kept.
     """
     markers = cumulative_miles(points)
     kept_points, kept_markers = [points[0]], [markers[0]]
@@ -58,11 +76,18 @@ def resample_route(points, spacing_miles: float = 1.0):
 
 
 def bounding_box(points, buffer_miles: float):
-    """(min_lat, max_lat, min_lng, max_lng) around the points, plus a margin.
+    """Find the rectangle that contains the whole route, plus a margin.
 
     1 degree of latitude is ~69 miles everywhere. 1 degree of longitude is
     ~69 * cos(latitude) miles: it shrinks towards the poles, so we use the
-    most northern latitude to make sure the box is never too small.
+    latitude farthest from the equator to make sure the box is never too small.
+
+    Args:
+        points: route points, as (lat, lng).
+        buffer_miles: how much wider to make the box on every side.
+
+    Returns:
+        (min_lat, max_lat, min_lng, max_lng), in degrees.
     """
     lats = [p[0] for p in points]
     lngs = [p[1] for p in points]
