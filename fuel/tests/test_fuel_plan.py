@@ -70,7 +70,8 @@ def test_fills_up_and_goes_to_cheapest_when_nothing_is_cheaper():
 
 def test_same_price_is_not_cheaper():
     # S1 costs the same as here, so it's not "cheaper": fill up, go to S1.
-    nodes = [node(0, "3.00"), node(100, "3.00"), node(800, finish=True)]
+    # (Finish at 550: out of range from here, in range from S1.)
+    nodes = [node(0, "3.00"), node(100, "3.00"), node(550, finish=True)]
     assert choose_next_stop(nodes, 0, 500) == (1, True)
 
 
@@ -85,6 +86,40 @@ def test_station_504_miles_away_is_out_of_range():
     nodes = [node(100, "3.00", offset=8), node(590, "2.00", offset=6), node(700, finish=True)]
     with pytest.raises(NoFuelPlanError):
         choose_next_stop(nodes, 0, 500)
+
+
+def test_skips_out_of_range_place_and_keeps_looking():
+    # Bug 1 regression. S1 at mile 495 is 8 mi off the road: 503 mi away.
+    # S2 at mile 496 is on the road: 496 mi away, and cheaper.
+    # Stopping the search at S1 would miss S2.
+    nodes = [node(0, "3.00"), node(495, "3.50", offset=8), node(496, "2.00"), node(900, finish=True)]
+    assert choose_next_stop(nodes, 0, 500) == (2, False)
+
+
+def test_finish_after_out_of_range_station_is_found():
+    # Bug 1 regression, worst case. S1 is 503 mi away, the finish only 498.
+    nodes = [node(0, "3.00"), node(495, "3.50", offset=8), node(498, finish=True)]
+    assert choose_next_stop(nodes, 0, 500) == (2, False)
+
+
+def test_never_fills_up_at_a_dead_end():
+    # Bug 2 regression. B (mile 3, 10 mi off road) is the cheapest in range,
+    # but from B: C = 10 + 492 = 502 mi, finish = 907 mi. Dead end.
+    # So fill up here and go to C (495 mi away; from C the finish is 405).
+    nodes = [node(0, "3.00"), node(3, "3.10", offset=10), node(495, "3.50"), node(900, finish=True)]
+    assert choose_next_stop(nodes, 0, 500) == (2, True)
+
+
+def test_full_trip_avoids_the_dead_end():
+    # Same layout as above, through plan_fuel_stops.
+    # A: fill 50 gal x $3.00 = $150, drive 495 mi -> arrive at C with 0.5 gal.
+    # C: finish is 405 mi -> needs 40.5 gal, buy 40 x $3.50 = $140.
+    # Total $290 for 90 gal.
+    stations = [station(0, 0, "3.00"), station(1, 3, "3.10", offset=10), station(2, 495, "3.50")]
+    plan = plan_fuel_stops(stations, route_miles=900)
+
+    assert [(s.station.opis_id, round(s.gallons, 3)) for s in plan.stops] == [(0, 50), (2, 40)]
+    assert plan.total_cost == Decimal("290")
 
 
 # --- gallons_to_buy (Abdullah's) ------------------------------------------

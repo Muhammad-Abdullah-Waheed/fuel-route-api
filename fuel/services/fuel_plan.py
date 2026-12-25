@@ -71,8 +71,41 @@ def drive_miles(a: Node, b: Node) -> float:
     return a.offset_miles + abs(b.mile_marker - a.mile_marker) + b.offset_miles
 
 
+def can_go_on(nodes: list[Node], k: int, range_miles: float) -> bool:
+    """Check that the truck is not stuck after it stops at node k.
+
+    A station near the route can still be a dead end: its detour adds miles
+    to every leg that starts there, so a place that was in range before the
+    stop can be out of range after it.
+
+    Limitation: this looks only ONE stop ahead. A station that passes this
+    check could still lead only to dead ends further on. See
+    docs/future-improvements.md.
+
+    Args:
+        nodes: all places on the trip, sorted by mile_marker. The last one
+            is the finish.
+        k: index in `nodes` of the place we may stop at.
+        range_miles: how far a full tank can go (500).
+
+    Returns:
+        True if k is the finish (the trip is over), or if at least one place
+        after k is within range_miles of k. False otherwise.
+    """
+    if nodes[k].is_finish:
+        return True
+    return any(
+        drive_miles(nodes[k], nodes[j]) <= range_miles
+        for j in range(k + 1, len(nodes))
+    )
+
+
 def choose_next_stop(nodes: list[Node], current: int, range_miles: float) -> tuple[int, bool]:
     """Choose where the truck goes next: the greedy rule.
+
+    A place counts only if it is in range AND the truck can go on from it
+    (see can_go_on). Places out of range are skipped, not a reason to stop
+    looking: with detours, a farther place can be closer in drive miles.
 
     Args:
         nodes: all places on the trip, sorted by mile_marker. The LAST one
@@ -82,41 +115,38 @@ def choose_next_stop(nodes: list[Node], current: int, range_miles: float) -> tup
 
     Returns:
         A pair (index_of_next_node, fill_up):
-          * fill_up=False: buy just enough to reach it.
-          * fill_up=True: fill the tank, then go there.
+          * fill_up=False: the first usable place that is the finish or
+            cheaper than here; buy just enough to reach it.
+          * fill_up=True: nothing cheaper is usable; fill the tank and go to
+            the cheapest usable station.
 
     Raises:
-        NoFuelPlanError: if no place ahead is within range_miles.
-
-    TODO (Abdullah): write this. Steps:
-      1. Look at the nodes AFTER `current`, keeping only those you can
-         reach: drive_miles(nodes[current], nodes[k]) <= range_miles.
-      2. If none can be reached, raise NoFuelPlanError.
-      3. Walk through the reachable ones in order (nearest first). The first
-         one that is the finish, or cheaper than the current station,
-         wins: return (its index, False).
-      4. No cheaper one? Pick the reachable STATION with the lowest price
-         and return (its index, True).
+        NoFuelPlanError: if no usable place ahead is within range_miles.
     """
-
     for k in range(current + 1, len(nodes)):
-        if drive_miles(nodes[current], nodes[k]) <= range_miles:
-            if nodes[k].is_finish or (nodes[k].price is not None and nodes[k].price < nodes[current].price):
-                return k, False
-        else:
-            break
+        if drive_miles(nodes[current], nodes[k]) > range_miles:
+            continue  # out of range: skip it, keep looking
+        if not can_go_on(nodes, k, range_miles):
+            continue  # dead end: never stop there
+        if nodes[k].is_finish or (
+            nodes[k].price is not None and nodes[k].price < nodes[current].price
+        ):
+            return k, False
 
-    # No cheaper station found, pick the cheapest reachable station
-    reachable_stations = [
-        (k, nodes[k].price) for k in range(current + 1, len(nodes))
-        if drive_miles(nodes[current], nodes[k]) <= range_miles and nodes[k].price is not None
+    # Nothing cheaper is usable: pick the cheapest usable station.
+    usable_stations = [
+        (k, nodes[k].price)
+        for k in range(current + 1, len(nodes))
+        if nodes[k].price is not None
+        and drive_miles(nodes[current], nodes[k]) <= range_miles
+        and can_go_on(nodes, k, range_miles)
     ]
-
-    if reachable_stations:
-        cheapest_station_index = min(reachable_stations, key=lambda x: x[1])[0]
-        return cheapest_station_index, True
+    if usable_stations:
+        cheapest_index = min(usable_stations, key=lambda pair: pair[1])[0]
+        return cheapest_index, True
 
     raise NoFuelPlanError("No reachable station within range.")
+
 
 def gallons_to_buy(
     fuel_in_tank: float, leg_miles: float, fill_up: bool, range_miles: float, mpg: float
