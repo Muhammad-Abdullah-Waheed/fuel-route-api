@@ -121,8 +121,13 @@ coordinates of its town, from the US Census Gazetteer.
 - The price list has no coordinates, so a station is placed at the centre of its
   town and can be a few miles off. Detours are straight-line estimates.
 - 310 stations are skipped, because their town was not found in the Census file.
-- With detours, the greedy plan is not always the cheapest one possible. See
+- With detours, the greedy plan is not always the cheapest one possible. For
+  Chicago to Dallas it costs $294.57, while a separate check that tried many more
+  plans found one for about $287 (about 3% less). See
   [docs/future-improvements.md](docs/future-improvements.md).
+- Some stops are close together and buy very little (1.3 gallons at the first
+  stop of that trip), because the rule looks only at price. It gives no cost to
+  the time a stop takes.
 - The free OSRM server takes most of the response time, usually several seconds.
   The rest of the work took under one second in my tests, even from New York to
   Los Angeles. `OSRM_BASE_URL` can point to a private OSRM server instead.
@@ -137,7 +142,8 @@ In the order I would do them:
    ("I-44, EXIT 283"). Matching them to exits in OpenStreetMap would replace the
    town centre with the real exit, and make the detours more accurate.
 3. **A cheaper plan when there are detours.** Dynamic programming over
-   (station, fuel left) would compare more plans than the greedy rule. See
+   (station, fuel left) would compare more plans than the greedy rule, and a
+   small cost per stop would avoid very small purchases. See
    [docs/future-improvements.md](docs/future-improvements.md).
 4. **A spatial index for the station search.** Today every station in the box is
    compared with every kept route point. A KD-tree, or PostGIS, would skip most
